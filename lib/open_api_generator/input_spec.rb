@@ -29,8 +29,11 @@ module OpenApiGenerator
     # @param path_keys [Array<Symbol,String>] route path parameter names. When the body is
     #   flat (no wrapper), these are ignored for required enforcement so a path segment
     #   cannot satisfy a body field of the same name.
-    def permit(params, path_keys: [])
-      source = wrapped_in ? (params[wrapped_in] || params) : params
+    # @param body [Hash, nil] the request body (`request.request_parameters`). Rails'
+    #   ParamsWrapper copies only model columns under the wrapper key, so declared fields
+    #   such as `label_ids` in a flat body are read from here.
+    def permit(params, path_keys: [], body: nil)
+      source = wrapped_in ? wrapped_source(params, body) : params
       raise ActionController::ParameterMissing, wrapped_in if wrapped_in && !source.is_a?(ActionController::Parameters)
 
       permitted = source.permit(*permit_filters(fields)).to_h.deep_symbolize_keys
@@ -57,6 +60,19 @@ module OpenApiGenerator
     end
 
     private
+
+    # A wrapper whose every entry is repeated at the top level of the body is a flat
+    # request (ParamsWrapper's partial copy): add the declared fields it left out. A
+    # wrapper the client sent itself is used alone. Path and query params are never added.
+    def wrapped_source(params, body)
+      wrapper = params[wrapped_in]
+      return wrapper || params unless wrapper.is_a?(ActionController::Parameters) && body
+
+      body = body.to_h.stringify_keys
+      return wrapper unless wrapper.to_unsafe_h.all? { |key, value| body.key?(key) && body[key] == value }
+
+      wrapper.merge(body.slice(*fields.map(&:name)))
+    end
 
     # A trailing `!` on a Hash or Array-of-Hash key marks the nested object (or the
     # array of objects) itself required: `"actor!": { kind: :string! }`.

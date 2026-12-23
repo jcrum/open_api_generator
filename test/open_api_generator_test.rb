@@ -333,6 +333,21 @@ class OpenApiGeneratorInputSpecTest < ActiveSupport::TestCase
     assert_equal({ name: "Ann" }, spec.permit(params))
   end
 
+  test "adds declared body fields to a wrapper that only copies the flat body" do
+    spec = OpenApiGenerator::InputSpec.new(action: :create, wrapped_in: :user, permit: { name: :string, role_ids: [ :string ] })
+    body = { "name" => "Ann", "role_ids" => [ "a" ], "ignored" => "no" }
+    params = ActionController::Parameters.new(body.merge("id" => "path", "user" => { "name" => "Ann" }))
+
+    assert_equal({ name: "Ann", role_ids: [ "a" ] }, spec.permit(params, body: body))
+  end
+
+  test "does not add body fields to a wrapper that differs from the body" do
+    spec = OpenApiGenerator::InputSpec.new(action: :create, wrapped_in: :user, permit: { name: :string, role_ids: [ :string ] })
+    body = { "name" => "Outer", "role_ids" => [ "a" ], "user" => { "name" => "Ann" } }
+
+    assert_equal({ name: "Ann" }, spec.permit(ActionController::Parameters.new(body), body: body))
+  end
+
   test "uses model enum values in input schemas" do
     spec = OpenApiGenerator::InputSpec.new(
       action: :create,

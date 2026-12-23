@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix: `permitted` on a `wrapped_in:` action now reads every declared field from a flat JSON
+  body. Rails' ParamsWrapper copies only model columns under the wrapper key, so other declared
+  fields (id lists, virtual attributes) were silently dropped. A wrapper the client sends itself
+  is still used alone; undeclared, path and query params are never added.
 - Add `api_path_param name, type = :string, within: [], enum: nil, pattern: nil` (class attribute
   `open_api_generator_path_params`, inherited, merge-stored). Types are `:uuid` (through
   `scalar_overrides`), `:string` and `:integer`; anything else raises. `within:` scopes a

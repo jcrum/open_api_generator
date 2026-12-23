@@ -1,5 +1,11 @@
 # Implementation findings
 
+## 2026-12-23: Flat bodies lost non-column fields (BOHQ-258, BOHQ-284)
+
+- Rails' ParamsWrapper builds `params[<model>]` from the model's `attribute_names`, and `InputSpec#permit` preferred that partial copy over the flat body the generated schema documents. Declared non-column fields (`label_ids`, `assignee_ids`, `checklist_items`) were dropped with a success response. MCP tools always send flat bodies.
+- Fixed in `InputSpec#permit`, so every `wrapped_in:` action in every host and engine now reads them. Payload shape and declared parameters are unchanged.
+- Verification: lib suite run with a temporary offline Gemfile (the project lockfile names gems that are not installed here): 106 runs, 0 failures.
+
 ## 2026-10-27 — Route eligibility and cache-policy refactoring
 
 - [x] OAG-REF-001: `SpecBuilder` now has one private `eligible_routes` iterator shared by spec generation, completeness discovery and route introspection. It resolves controllers per call, preserves explicit controller/action exclusions, and opts into ignored JSON mode only when completeness discovery requests it. Mounted paths, action docs, typed path metadata, operation IDs and separate output construction remain unchanged (API-07, API-10, API-12).
