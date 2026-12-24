@@ -73,6 +73,11 @@ module OpenApiGenerator
       @enforce_required = value
     end
 
+    # @return [#call, nil] `call(type, value)` with type :date or :datetime, for every
+    #   declared field of those types that `permitted` finds in the request. A returned
+    #   message refuses the request (InvalidInput, 422). nil (the default) checks nothing.
+    attr_accessor :input_validator
+
     # @return [Array<String, Regexp>] column names (strings) or patterns (Regexp) left out of
     #   response schemas built by the model fallback in `api_response model:`. Serializer
     #   schemas and request schemas (`api_params`) are never filtered. Default `[]`.

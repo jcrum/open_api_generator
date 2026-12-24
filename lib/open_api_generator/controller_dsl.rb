@@ -41,9 +41,17 @@ module OpenApiGenerator
         base.class_attribute :open_api_generator_response_envelope, instance_accessor: false, default: nil
       end
 
+      base.rescue_from(OpenApiGenerator::InvalidInput, with: :render_invalid_input) if base.respond_to?(:rescue_from)
+
       # Private so it is never routable as an action.
       base.class_eval do
         private
+
+        # The Paxfish error envelope (doc 16).
+        def render_invalid_input(error)
+          errors = error.errors.map { |e| { code: "validation_failed", message: e.message, details: { field: e.field } } }
+          render json: { errors: errors }, status: :unprocessable_entity
+        end
 
         def permitted(action = action_name)
           spec = self.class.open_api_generator_input_specs[action.to_s]

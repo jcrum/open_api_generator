@@ -1,6 +1,18 @@
 # frozen_string_literal: true
 
 module OpenApiGenerator
+  # A declared field holds a value the configured input_validator refuses.
+  class InvalidInput < StandardError
+    Error = Struct.new(:field, :message)
+
+    attr_reader :errors
+
+    def initialize(errors)
+      @errors = errors
+      super(errors.map(&:message).to_sentence)
+    end
+  end
+
   class InputSpec
     Field = Struct.new(:name, :type, :array, :required, :children, :array_children, :max_items, keyword_init: true) do
       def array?
@@ -36,6 +48,8 @@ module OpenApiGenerator
       source = wrapped_in ? wrapped_source(params, body) : params
       raise ActionController::ParameterMissing, wrapped_in if wrapped_in && !source.is_a?(ActionController::Parameters)
 
+      validate_inputs!(source)
+
       permitted = source.permit(*permit_filters(fields)).to_h.deep_symbolize_keys
       if OpenApiGenerator.config.enforce_required
         body = source.equal?(params) ? source.except(*path_keys.map(&:to_s)).permit(*permit_filters(fields)).to_h.deep_symbolize_keys : permitted
@@ -60,6 +74,48 @@ module OpenApiGenerator
     end
 
     private
+
+    INPUT_TYPES = { date: :date, datetime: :datetime, timestamp: :datetime }.freeze
+
+    # Checked before `permit`, which would silently drop an array or object sent for a
+    # scalar field. A nil or absent value is not checked.
+    def validate_inputs!(source)
+      return unless OpenApiGenerator.config.input_validator
+
+      errors = []
+      collect_input_errors(fields, source, nil, errors)
+      raise InvalidInput, errors if errors.any?
+    end
+
+    def collect_input_errors(list, source, prefix, errors)
+      return unless source.respond_to?(:key?)
+
+      list.each do |field|
+        next unless source.key?(field.name)
+
+        value = source[field.name]
+        path = [ prefix, field.name ].compact.join(".")
+        if field.object?
+          collect_input_errors(field.children, value, path, errors)
+        elsif field.array_object?
+          entries(value).each_with_index do |entry, index|
+            collect_input_errors(field.array_children, entry, "#{path}.#{index}", errors)
+          end
+        elsif (type = INPUT_TYPES[field.type])
+          (field.array? ? entries(value) : [ value ]).each do |item|
+            message = !item.nil? && OpenApiGenerator.config.input_validator.call(type, item)
+            errors << InvalidInput::Error.new(path, "#{field.name.humanize} #{message}") if message
+          end
+        end
+      end
+    end
+
+    # A JSON array, or the index-keyed hash a form sends.
+    def entries(value)
+      return value if value.is_a?(Array)
+
+      value.respond_to?(:values) ? value.values : []
+    end
 
     # A wrapper whose every entry is repeated at the top level of the body is a flat
     # request (ParamsWrapper's partial copy): add the declared fields it left out. A

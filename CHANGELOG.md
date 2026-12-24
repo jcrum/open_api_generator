@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add `Configuration#input_validator` (`call(type, value)`, default nil). `permitted` calls it for every
+  declared `:date`, `:datetime` and `:timestamp` value in the request (nested objects and arrays
+  included, arrays or objects sent for a scalar too) and raises `OpenApiGenerator::InvalidInput` when
+  it returns a message. Controllers using the DSL answer 422 `validation_failed` in the doc 16
+  envelope with `details.field`. Core installs `Core::DateInput` (PAFG-28).
 - Fix: `permitted` on a `wrapped_in:` action now reads every declared field from a flat JSON
   body. Rails' ParamsWrapper copies only model columns under the wrapper key, so other declared
   fields (id lists, virtual attributes) were silently dropped. A wrapper the client sends itself
