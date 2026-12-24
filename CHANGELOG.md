@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Add `Configuration#input_validator` (`call(type, value)`, default nil). `permitted` calls it for every
-  declared `:date`, `:datetime` and `:timestamp` value in the request (nested objects and arrays
+  declared `:date`, `:datetime` and `:timestamp` value in the request, before the action runs
+  (after its `before_action`s) whether or not it reads through `permitted`, (nested objects and arrays
   included, arrays or objects sent for a scalar too) and raises `OpenApiGenerator::InvalidInput` when
   it returns a message. Controllers using the DSL answer 422 `validation_failed` in the doc 16
   envelope with `details.field`. Core installs `Core::DateInput` (PAFG-28).

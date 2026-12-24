@@ -68,7 +68,7 @@ mounted at the root). An engine mounted at `/` keeps root paths.
 
 ### Required fields (`!`)
 
-`config.input_validator = ->(type, value) { ... }` makes `permitted` check every declared `:date` and `:datetime` value (`type` is `:date` or `:datetime`); a returned message answers 422 `validation_failed` with `details.field`. `Core::OpenApi.install!` sets it to the ISO 8601 rule (API controller standard, "Dates and times").
+`config.input_validator = ->(type, value) { ... }` checks every declared `:date` and `:datetime` value before the action runs, and in `permitted` (`type` is `:date` or `:datetime`); a returned message answers 422 `validation_failed` with `details.field`. `Core::OpenApi.install!` sets it to the ISO 8601 rule (API controller standard, "Dates and times").
 
 `api_params permit:` accepts a `!` suffix on a field type (`title: :string!`) and on the
 key of a nested object or array of objects (`"actor!": { kind: :string! }`,

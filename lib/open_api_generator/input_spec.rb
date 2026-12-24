@@ -58,6 +58,14 @@ module OpenApiGenerator
       permitted
     end
 
+    # Refuses declared date and datetime values the configured input_validator
+    # rejects (InvalidInput). The DSL runs this before every declared action, so
+    # it holds whether or not the action reads its input through `permit`.
+    def validate!(params, body: nil)
+      source = wrapped_in ? wrapped_source(params, body) : params
+      validate_inputs!(source)
+    end
+
     def schema(config = OpenApiGenerator.config)
       object_schema(fields, config)
     end

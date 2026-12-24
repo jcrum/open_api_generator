@@ -47,6 +47,13 @@ module OpenApiGenerator
       base.class_eval do
         private
 
+        # After every before_action, so authentication and record lookup answer first.
+        def send_action(*args)
+          spec = self.class.open_api_generator_input_specs[action_name]
+          spec&.validate!(params, body: request&.request_parameters)
+          super
+        end
+
         # The Paxfish error envelope (doc 16).
         def render_invalid_input(error)
           errors = error.errors.map { |e| { code: "validation_failed", message: e.message, details: { field: e.field } } }
