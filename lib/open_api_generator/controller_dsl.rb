@@ -50,7 +50,7 @@ module OpenApiGenerator
         # After every before_action, so authentication and record lookup answer first.
         def send_action(*args)
           spec = self.class.open_api_generator_input_specs[action_name]
-          spec&.validate!(params, body: request&.request_parameters)
+          spec&.validate!(params, body: request&.request_parameters, path_keys: request&.path_parameters&.keys || [])
           super
         end
 
@@ -97,13 +97,19 @@ module OpenApiGenerator
       # @param max_items [Hash{Symbol=>Integer}, nil] documents `maxItems` on the named array
       #   fields (`max_items: { targets: 50 }`). Schema only: the service or model must
       #   still enforce the limit.
-      def api_params(action, permit:, wrapped_in: nil, model: nil, max_items: nil)
+      # @param validate_input [Boolean] false leaves shape, type and input_validator checks
+      #   to the controller, for one that validates the raw body itself with its own errors.
+      #
+      # A declared field whose value has the wrong shape or type answers 422
+      # `validation_failed` before the action runs.
+      def api_params(action, permit:, wrapped_in: nil, model: nil, max_items: nil, validate_input: true)
         spec = OpenApiGenerator::InputSpec.new(
           action: action,
           permit: permit,
           wrapped_in: wrapped_in,
           model: model,
-          max_items: max_items
+          max_items: max_items,
+          validate_input: validate_input
         )
         self.open_api_generator_input_specs = open_api_generator_input_specs.merge(action.to_s => spec)
       end

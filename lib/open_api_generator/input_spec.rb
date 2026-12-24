@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module OpenApiGenerator
-  # A declared field holds a value the configured input_validator refuses.
+  # A declared field holds a value of the wrong shape or type, or one the configured
+  # input_validator refuses.
   class InvalidInput < StandardError
     Error = Struct.new(:field, :message)
 
@@ -28,9 +29,13 @@ module OpenApiGenerator
       end
     end
 
+    # Enough to fix a request; a huge bad list does not make a huge response.
+    MAX_INPUT_ERRORS = 20
+
     attr_reader :action, :wrapped_in, :model, :fields
 
-    def initialize(action:, permit:, wrapped_in: nil, model: nil, max_items: nil)
+    def initialize(action:, permit:, wrapped_in: nil, model: nil, max_items: nil, validate_input: true)
+      @validate_input = validate_input
       @max_items = (max_items || {}).transform_keys(&:to_s)
       @action = action.to_s
       @wrapped_in = wrapped_in
@@ -48,7 +53,7 @@ module OpenApiGenerator
       source = wrapped_in ? wrapped_source(params, body) : params
       raise ActionController::ParameterMissing, wrapped_in if wrapped_in && !source.is_a?(ActionController::Parameters)
 
-      validate_inputs!(source)
+      validate_inputs!(source, params, path_keys)
 
       permitted = source.permit(*permit_filters(fields)).to_h.deep_symbolize_keys
       if OpenApiGenerator.config.enforce_required
@@ -58,12 +63,13 @@ module OpenApiGenerator
       permitted
     end
 
-    # Refuses declared date and datetime values the configured input_validator
-    # rejects (InvalidInput). The DSL runs this before every declared action, so
-    # it holds whether or not the action reads its input through `permit`.
-    def validate!(params, body: nil)
+    # Refuses a declared field whose value has the wrong shape or type, or that the
+    # configured input_validator rejects (InvalidInput). The DSL runs this before
+    # every declared action, so it holds whether or not the action reads its input
+    # through `permit`. Undeclared and path params are not looked at.
+    def validate!(params, body: nil, path_keys: [])
       source = wrapped_in ? wrapped_source(params, body) : params
-      validate_inputs!(source)
+      validate_inputs!(source, params, path_keys)
     end
 
     def schema(config = OpenApiGenerator.config)
@@ -85,13 +91,35 @@ module OpenApiGenerator
 
     INPUT_TYPES = { date: :date, datetime: :datetime, timestamp: :datetime }.freeze
 
+    # What the message asks for. A type that is not listed (json) is not checked.
+    EXPECTED_TYPES = {
+      string: "text", text: "text", email: "text",
+      integer: "a whole number", bigint: "a whole number",
+      float: "a number", decimal: "a number", number: "a number",
+      boolean: "true or false", uuid: "an id",
+      date: "a date", datetime: "a date and time", timestamp: "a date and time"
+    }.freeze
+
+    # Text forms that casting reads without changing the meaning. "" is what a form
+    # sends for an empty field and keeps each model's meaning.
+    INTEGER_TEXT = /\A\s*(?:[+-]?\d+\s*)?\z/
+    NUMBER_TEXT = /\A\s*(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*)?\z/i
+    BOOLEAN_TEXT = /\A(?:|0|1|t|f|true|false|on|off)\z/i
+    INDEX_KEY = /\A-?\d+\z/
+
     # Checked before `permit`, which would silently drop an array or object sent for a
-    # scalar field. A nil or absent value is not checked.
-    def validate_inputs!(source)
-      return unless OpenApiGenerator.config.input_validator
+    # scalar field (or a scalar sent for a list or object). nil and absent values are
+    # not checked. Only the declared structure is walked, so the depth of the request
+    # does not matter.
+    def validate_inputs!(source, params, path_keys)
+      return unless @validate_input
+
+      list = fields
+      # A path segment is not body input, even when a field has its name.
+      list = list.reject { |field| path_keys.map(&:to_s).include?(field.name) } if source.equal?(params)
 
       errors = []
-      collect_input_errors(fields, source, nil, errors)
+      collect_input_errors(list, source, nil, errors)
       raise InvalidInput, errors if errors.any?
     end
 
@@ -99,30 +127,91 @@ module OpenApiGenerator
       return unless source.respond_to?(:key?)
 
       list.each do |field|
+        break if errors.size >= MAX_INPUT_ERRORS
         next unless source.key?(field.name)
 
         value = source[field.name]
-        path = [ prefix, field.name ].compact.join(".")
-        if field.object?
-          collect_input_errors(field.children, value, path, errors)
-        elsif field.array_object?
-          entries(value).each_with_index do |entry, index|
-            collect_input_errors(field.array_children, entry, "#{path}.#{index}", errors)
-          end
-        elsif (type = INPUT_TYPES[field.type])
-          (field.array? ? entries(value) : [ value ]).each do |item|
-            message = !item.nil? && OpenApiGenerator.config.input_validator.call(type, item)
-            errors << InvalidInput::Error.new(path, "#{field.name.humanize} #{message}") if message
-          end
-        end
+        next if value.nil?
+
+        check_field(field, value, [ prefix, field.name ].compact.join("."), errors)
       end
     end
 
-    # A JSON array, or the index-keyed hash a form sends.
+    def check_field(field, value, path, errors)
+      if field.array_object?
+        return refuse(errors, field, path, "must be a list") unless value.is_a?(Array) || object_value?(value)
+
+        entries(value).each_with_index do |entry, index|
+          break if errors.size >= MAX_INPUT_ERRORS
+          next if entry == "" # how a form sends an empty list
+
+          check_object(field, field.array_children, entry, "#{path}.#{index}", errors)
+        end
+      elsif field.array?
+        return refuse(errors, field, path, "must be a list") unless value.is_a?(Array)
+
+        # One error per list, however many of its entries are bad.
+        message = value.lazy.filter_map { |item| item_error(field.type, item) }.first
+        errors << InvalidInput::Error.new(path, "#{field.name.humanize} #{message}") if message
+      elsif field.children
+        check_object(field, field.children, value, path, errors)
+      else
+        message = item_error(field.type, value)
+        errors << InvalidInput::Error.new(path, "#{field.name.humanize} #{message}") if message
+      end
+    end
+
+    def check_object(field, children, value, path, errors)
+      return if value.nil?
+      return refuse(errors, field, path, "must be an object") unless object_value?(value)
+
+      collect_input_errors(children, value, path, errors)
+    end
+
+    def refuse(errors, field, path, message)
+      errors << InvalidInput::Error.new(path, "#{field.name.humanize} #{message}.")
+    end
+
+    # The message for one scalar value, or nil.
+    def item_error(type, value)
+      return if value.nil?
+
+      input_type = INPUT_TYPES[type]
+      validator = OpenApiGenerator.config.input_validator
+      return validator.call(input_type, value) if input_type && validator
+
+      expected = EXPECTED_TYPES[type]
+      "must be #{expected}." if expected && !scalar_of?(type, value)
+    end
+
+    def scalar_of?(type, value)
+      return false if value.is_a?(Array) || object_value?(value)
+
+      case type
+      when :integer, :bigint
+        value.is_a?(String) ? INTEGER_TEXT.match?(value) : value.is_a?(Numeric) && value.finite? && value == value.to_i
+      when :float, :decimal, :number
+        value.is_a?(String) ? NUMBER_TEXT.match?(value) : value.is_a?(Numeric)
+      when :boolean
+        value == true || value == false || value == 0 || value == 1 || (value.is_a?(String) && BOOLEAN_TEXT.match?(value))
+      when :uuid
+        # Which strings name a record is the endpoint's business (usually 404).
+        value.is_a?(String)
+      else
+        true
+      end
+    end
+
+    def object_value?(value)
+      value.is_a?(Hash) || value.is_a?(ActionController::Parameters)
+    end
+
+    # A JSON array, the index-keyed hash a form sends, or one object alone (which
+    # `permit` has always accepted for a list of objects).
     def entries(value)
       return value if value.is_a?(Array)
 
-      value.respond_to?(:values) ? value.values : []
+      value.keys.all? { |key| INDEX_KEY.match?(key.to_s) } ? value.values : [ value ]
     end
 
     # A wrapper whose every entry is repeated at the top level of the body is a flat
@@ -174,8 +263,8 @@ module OpenApiGenerator
     end
 
     # Raises ParameterMissing for the first top-level required field that is absent
-    # or nil in the permitted output (so a wrong-shaped value that permit drops counts
-    # as missing). `false` and "" are present values and reach the model.
+    # or nil in the permitted output. `false` and "" are present values and reach the
+    # model. A wrong-shaped value has already been refused as InvalidInput.
     def enforce_required!(permitted)
       fields.each do |field|
         next unless field.required

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Behaviour change:** a declared `api_params` field whose value has the wrong shape or type is
+  refused (`InvalidInput`, 422 `validation_failed` with `details.field`) instead of being dropped
+  by `permit` or cast by the model: an array or object for a single value, anything but an array
+  for a list, anything but an object for a nested object, and text that is not a whole number,
+  number or boolean. Lossless forms are still accepted (`"5"`, `"12.50"`, `"true"`, `"on"`, `""`,
+  numbers for strings, index-keyed hashes from forms), as are `null` and undeclared params.
+  Strings for `:uuid` fields are left to the endpoint. `api_params ..., validate_input: false`
+  turns the check off for a controller that validates the raw body itself (PAFG-30).
 - Add `Configuration#input_validator` (`call(type, value)`, default nil). `permitted` calls it for every
   declared `:date`, `:datetime` and `:timestamp` value in the request, before the action runs
   (after its `before_action`s) whether or not it reads through `permitted`, (nested objects and arrays

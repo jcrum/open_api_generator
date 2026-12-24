@@ -1,5 +1,16 @@
 # Implementation findings
 
+## 2026-12-23: Wrong-shaped values were silently ignored (PAFG-30)
+
+Approved by the user on 2026-12-23: a declared parameter whose value has the wrong shape or type gives a 422 and changes nothing.
+
+- `permit` dropped an array or object sent for a single value (and a scalar sent for a list or object), and casting turned unreadable numbers and booleans into something else. `InputSpec` now refuses them before the action. Accepted forms are listed in the README.
+- Checked against what clients send: boards-ios sends integers for the `:string` revision fields; paxfish-cli types values from the schema; pfcrm sends strings, booleans and nulls; homestead-ios makes no API calls; MCP passes flat JSON.
+- Kept because hosts already accepted them: one object, an index-keyed hash or `""` entries for a list of objects.
+- A string in a `:uuid` field is left to the endpoint, so unknown, inaccessible and malformed ids answer as before.
+- pfops telemetry declares `validate_input: false`: it validates the raw batch and records rejections.
+- Admin API mistyped bodies move from 400 `invalid_request` to 422 `validation_failed`.
+
 ## 2026-12-23: Flat bodies lost non-column fields (BOHQ-258, BOHQ-284)
 
 - Rails' ParamsWrapper builds `params[<model>]` from the model's `attribute_names`, and `InputSpec#permit` preferred that partial copy over the flat body the generated schema documents. Declared non-column fields (`label_ids`, `assignee_ids`, `checklist_items`) were dropped with a success response. MCP tools always send flat bodies.

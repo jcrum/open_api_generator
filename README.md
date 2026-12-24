@@ -66,6 +66,25 @@ Engine routes are documented under the engine's mount point in the host routes. 
 with routes but no mount point is unreachable, so it is skipped (it is never treated as
 mounted at the root). An engine mounted at `/` keeps root paths.
 
+### Wrong shapes and types
+
+A declared field whose value has the wrong shape or type answers 422 `validation_failed` with
+`details.field`, before the action runs (after its `before_action`s):
+
+| Declared | Accepted | Refused |
+| --- | --- | --- |
+| `:string`, `:text`, `:email` | strings, numbers, booleans, uploaded files | arrays, objects |
+| `:integer` | `5`, `5.0`, `"5"`, `""` | `5.5`, `"five"`, booleans |
+| `:decimal`, `:float`, `:number` | numbers, `"12.50"`, `"-1e3"`, `""` | `"1,50"`, booleans |
+| `:boolean` | `true`, `false`, `0`, `1`, `"true"`, `"false"`, `"t"`, `"f"`, `"on"`, `"off"`, `"0"`, `"1"`, `""` | other text, such as `"no"` |
+| `:uuid` | any string (the endpoint answers for an unknown or malformed id) | numbers, booleans, arrays, objects |
+| `[ :type ]` | an array of the above | anything else |
+| `{ ... }`, `{}` | an object | anything else |
+| `[ { ... } ]` | an array of objects, one object alone, the index-keyed hash a form sends, `""` entries | anything else |
+
+`null`, absent fields, undeclared params and path params are not checked. A controller that
+validates the raw body itself declares `api_params ..., validate_input: false`.
+
 ### Required fields (`!`)
 
 `config.input_validator = ->(type, value) { ... }` checks every declared `:date` and `:datetime` value before the action runs, and in `permitted` (`type` is `:date` or `:datetime`); a returned message answers 422 `validation_failed` with `details.field`. `Core::OpenApi.install!` sets it to the ISO 8601 rule (API controller standard, "Dates and times").

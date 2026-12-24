@@ -468,12 +468,12 @@ class OpenApiGeneratorEnforceRequiredTest < ActiveSupport::TestCase
     assert_equal({ title: "t", done: true, detail: {} }, spec.permit(params))
   end
 
-  test "on treats a wrong-shaped value that permit drops as missing" do
+  test "on refuses a wrong-shaped required value rather than calling it missing" do
     OpenApiGenerator.config.enforce_required = true
     params = ActionController::Parameters.new(title: { nested: "x" }, done: true)
 
-    error = assert_raises(ActionController::ParameterMissing) { spec.permit(params) }
-    assert_equal "title", error.param
+    error = assert_raises(OpenApiGenerator::InvalidInput) { spec.permit(params) }
+    assert_equal [ "title" ], error.errors.map(&:field)
   end
 
   test "on does not let a path parameter satisfy a flat body field" do
