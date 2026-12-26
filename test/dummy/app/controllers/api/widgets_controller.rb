@@ -54,7 +54,7 @@ module Api
       }
 
     def index
-      render json: [{ id: 1, name: "Example Widget" }]
+      render json: [ { id: 1, name: "Example Widget" } ]
     end
 
     def show

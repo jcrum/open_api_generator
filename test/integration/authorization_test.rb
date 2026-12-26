@@ -9,7 +9,7 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
     OpenApiGenerator.instance_variable_set(:@config, nil)
     OpenApiGenerator.configure do |cfg|
       cfg.cache_enabled = false
-      cfg.ignored_paths = [%r{^/rails}]
+      cfg.ignored_paths = [ %r{^/rails} ]
     end
   end
 

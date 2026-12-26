@@ -17,6 +17,6 @@ end
 
 # FactoryBot configuration
 require "factory_bot_rails"
-FactoryBot.definition_file_paths = [File.expand_path("factories", __dir__)]
+FactoryBot.definition_file_paths = [ File.expand_path("factories", __dir__) ]
 FactoryBot.find_definitions
 ActiveSupport::TestCase.include FactoryBot::Syntax::Methods

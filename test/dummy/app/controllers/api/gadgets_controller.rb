@@ -5,7 +5,7 @@ module Api
     api_params :create, wrapped_in: :gadget, model: Gadget, permit: {
       title: :string!,
       description: :string,
-      label_ids: [:string]
+      label_ids: [ :string ]
     }
     api_response :create, status: 201, model: Gadget
     swagger :create,

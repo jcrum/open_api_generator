@@ -8,8 +8,8 @@ class NavigationTest < ActionDispatch::IntegrationTest
       cfg.title = "Dummy API"
       cfg.version = "1.0.0"
       cfg.cache_enabled = false
-      cfg.servers = [{ url: "/" }]
-      cfg.ignored_paths = [%r{^/rails}]
+      cfg.servers = [ { url: "/" } ]
+      cfg.ignored_paths = [ %r{^/rails} ]
     end
   end
 
@@ -31,7 +31,7 @@ class NavigationTest < ActionDispatch::IntegrationTest
     show_operation = spec.dig("paths", "/api/widgets/{id}", "get")
     param_names = show_operation["parameters"].map { |param| param["name"] }
     assert_includes param_names, "id"
-    assert_equal ["200", "404"], show_operation["responses"].keys.sort
+    assert_equal [ "200", "404" ], show_operation["responses"].keys.sort
   end
 
   test "serves routes introspection" do
@@ -39,5 +39,4 @@ class NavigationTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
   end
-
 end
