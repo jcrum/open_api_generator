@@ -1,0 +1,46 @@
+# Written by _bin/ci-workflows in the workspace repo; change it there. What the jobs do is in _ci/run.
+name: CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+  workflow_dispatch:
+  # Weekly, for new security advisories and changes in the shared repos.
+  schedule:
+    - cron: "0 9 * * 1"
+
+jobs:
+  ci:
+    name: ${{ matrix.job }}
+    runs-on: docker
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [ lint, test ]
+    container:
+      # Built on the runner by _bin/ci-image, with Ruby pinned by digest in _ci/images.
+      image: paxfish-ci:4.0.6
+      init: true
+      volumes:
+        - paxfish-ci-gems-4.0.6:/bundle
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The only step that gets the token, which must be able to read every repo and nothing else.
+      - name: Check out this repo beside the shared ones
+        env:
+          CI_READ_TOKEN: ${{ secrets.CI_READ_TOKEN }}
+          BASE_URL: ${{ forgejo.server_url }}/${{ forgejo.repository_owner }}
+          COMMIT: ${{ forgejo.event.pull_request.head.sha || forgejo.sha }}
+          BRANCH: ${{ forgejo.head_ref || forgejo.ref_name }}
+        run: |
+          header="Authorization: Basic $(printf 'ci:%s' "$CI_READ_TOKEN" | base64 | tr -d '\n')"
+          git init -q /work
+          git -C /work -c "http.$BASE_URL/.extraHeader=$header" fetch -q --depth 1 "$BASE_URL/paxfish.git" master
+          git -C /work -c advice.detachedHead=false checkout -q FETCH_HEAD
+          /work/_ci/checkout "$BASE_URL" _libs/open_api_generator "$COMMIT" "$BRANCH"
+      - name: Run ${{ matrix.job }}
+        run: /work/_ci/run _libs/open_api_generator ${{ matrix.job }}
